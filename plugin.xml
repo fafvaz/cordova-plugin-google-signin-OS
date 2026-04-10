@@ -13,16 +13,18 @@
                 <param name="android-package" value="com.devapps.GoogleSignInPlugin" />
             </feature>
         </config-file>
-        
+
         <preference name="CLIENT_ID" />
-        <config-file target="res/values/cdv_strings.xml" parent="/*">
-            <string name="default_client_id">$CLIENT_ID</string>
-        </config-file> 
+        <config-file target="AndroidManifest.xml" parent="/manifest/application">
+            <meta-data
+                android:name="com.devapps.google_signin.CLIENT_ID"
+                android:value="$CLIENT_ID" />
+        </config-file>
 
         <config-file parent="/*" target="AndroidManifest.xml" />
         <source-file src="src/android/GoogleSignInPlugin.java" target-dir="src/com/devapps" />
         <source-file src="src/android/Constants.java" target-dir="src/com/devapps" />
-        
+
         <framework src="src/android/GoogleSignIn.gradle" custom="true" type="gradleReference"/>
         <framework src="com.google.android.gms:play-services-auth:20.1.0" />
         <framework src="com.google.android.gms:play-services-base:18.0.1" />

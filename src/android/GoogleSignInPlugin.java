@@ -5,6 +5,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
 
 import androidx.annotation.NonNull;
 
@@ -28,6 +31,7 @@ import com.google.android.gms.auth.api.signin.GoogleSignInClient;
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
 import com.google.android.gms.common.api.ApiException;
 import com.google.android.gms.common.api.CommonStatusCodes;
+import com.google.android.gms.common.api.Scope;
 import com.google.android.gms.tasks.OnCompleteListener;
 import com.google.android.gms.tasks.OnFailureListener;
 import com.google.android.gms.tasks.OnSuccessListener;
@@ -39,33 +43,28 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.auth.GetTokenResult;
 import com.google.firebase.auth.GoogleAuthProvider;
-//Firas
-import com.google.android.gms.common.api.Scope;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.net.HttpURLConnection;
-import java.util.ArrayList;
-import java.util.Date;
-
-//Firas
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
 import java.net.URL;
-import java.security.MessageDigest;
-import android.content.pm.Signature;
+import java.util.Date;
+
 import android.accounts.Account;
 import android.accounts.AccountManager;
 import android.accounts.AccountManagerFuture;
 import android.accounts.AuthenticatorException;
-import android.os.Bundle;
 import android.os.AsyncTask;
 
 public class GoogleSignInPlugin extends CordovaPlugin {
 
     private static final int RC_SIGN_IN = 101;
     private static final int RC_ONE_TAP = 102;
+
+    private static final String META_CLIENT_ID = "com.devapps.google_signin.CLIENT_ID";
 
     private GoogleSignInAccount account;
     private FirebaseAuth mAuth;
@@ -77,7 +76,6 @@ public class GoogleSignInPlugin extends CordovaPlugin {
     private Activity mCurrentActivity;
     private CallbackContext mCallbackContext;
 
-    //Firas
     private String mScopes = "";
     private final static String FIELD_ACCESS_TOKEN      = "accessToken";
     private final static String FIELD_TOKEN_EXPIRES     = "expires";
@@ -95,6 +93,27 @@ public class GoogleSignInPlugin extends CordovaPlugin {
         checkIfOneTapSignInCoolingPeriodShouldBeReset();
     }
 
+    /**
+     * Reads the CLIENT_ID from AndroidManifest meta-data.
+     * This approach is compatible with MABS 11+ where cdv_strings.xml is no longer reliable.
+     */
+    private String getClientId() {
+        try {
+            ApplicationInfo ai = mContext.getPackageManager()
+                .getApplicationInfo(mContext.getPackageName(), PackageManager.GET_META_DATA);
+            Bundle metaData = ai.metaData;
+            if (metaData != null) {
+                String clientId = metaData.getString(META_CLIENT_ID);
+                if (clientId != null && !clientId.isEmpty()) {
+                    return clientId;
+                }
+            }
+        } catch (PackageManager.NameNotFoundException e) {
+            System.out.println("getClientId error: " + e.getMessage());
+        }
+        return "";
+    }
+
     @Override
     public boolean execute(String action, JSONArray args, CallbackContext callbackContext) throws JSONException {
 
@@ -108,17 +127,15 @@ public class GoogleSignInPlugin extends CordovaPlugin {
             this.disconnect(callbackContext);
             return true;
         } else if (action.equals(Constants.CORDOVA_ACTION_SIGNIN)) {
-            //Firas
             this.mScopes = args.getString(0);
-            if(this.mScopes == null || this.mScopes.trim().isEmpty()) {
+            if (this.mScopes == null || this.mScopes.trim().isEmpty()) {
                 this.mScopes = "";
             }
             this.signIn(callbackContext);
             return true;
         } else if (action.equals(Constants.CORDOVA_ACTION_SIGNOUT)) {
-            //Firas
             this.mScopes = args.getString(0);
-            if(this.mScopes == null || this.mScopes.trim().isEmpty()) {
+            if (this.mScopes == null || this.mScopes.trim().isEmpty()) {
                 this.mScopes = "";
             }
             this.signOut(callbackContext);
@@ -144,7 +161,7 @@ public class GoogleSignInPlugin extends CordovaPlugin {
                     public void onToken(String token) {
                         firebaseAuthWithGoogle(account.getIdToken(), account.getServerAuthCode(), token);
                     }
-                    
+
                     @Override
                     public void onTokenError(String error) {
                         mCallbackContext.error(getErrorMessageInJsonString(error));
@@ -158,7 +175,7 @@ public class GoogleSignInPlugin extends CordovaPlugin {
             try {
                 SignInCredential credential = mOneTapSigninClient.getSignInCredentialFromIntent(data);
                 firebaseAuthWithGoogle(credential.getGoogleIdToken(), "", "");
-            } catch(ApiException ex) {
+            } catch (ApiException ex) {
                 String errorMessage = "";
                 switch (ex.getStatusCode()) {
                     case CommonStatusCodes.CANCELED:
@@ -169,7 +186,6 @@ public class GoogleSignInPlugin extends CordovaPlugin {
                         errorMessage = ex.getLocalizedMessage();
                         break;
                 }
-
                 mCallbackContext.error(getErrorMessageInJsonString(errorMessage));
             } catch (Exception ex) {
                 mCallbackContext.error(getErrorMessageInJsonString(ex.getMessage()));
@@ -209,7 +225,7 @@ public class GoogleSignInPlugin extends CordovaPlugin {
         SharedPreferences sharedPreferences = getSharedPreferences();
         boolean shouldShowOneTapUI = sharedPreferences.getBoolean(Constants.PREF_SHOW_ONE_TAP_UI, true);
 
-        if(shouldShowOneTapUI) {
+        if (shouldShowOneTapUI) {
             cordova.setActivityResultCallback(this);
             mOneTapSigninClient = Identity.getSignInClient(mContext);
             mSiginRequest = BeginSignInRequest.builder()
@@ -217,7 +233,7 @@ public class GoogleSignInPlugin extends CordovaPlugin {
                     .setGoogleIdTokenRequestOptions(BeginSignInRequest.GoogleIdTokenRequestOptions.builder()
                             .setSupported(true)
                             .setFilterByAuthorizedAccounts(false)
-                            .setServerClientId(this.cordova.getActivity().getResources().getString(getAppResource("default_client_id", "string")))
+                            .setServerClientId(getClientId())
                             .build())
                     .setAutoSelectEnabled(true)
                     .build();
@@ -227,7 +243,9 @@ public class GoogleSignInPlugin extends CordovaPlugin {
                         @Override
                         public void onSuccess(BeginSignInResult beginSignInResult) {
                             try {
-                                mCurrentActivity.startIntentSenderForResult(beginSignInResult.getPendingIntent().getIntentSender(), RC_ONE_TAP, null, 0, 0, 0);
+                                mCurrentActivity.startIntentSenderForResult(
+                                    beginSignInResult.getPendingIntent().getIntentSender(),
+                                    RC_ONE_TAP, null, 0, 0, 0);
                             } catch (IntentSender.SendIntentException ex) {
                                 ex.printStackTrace();
                                 mCallbackContext.error(getErrorMessageInJsonString(ex.getMessage()));
@@ -247,7 +265,6 @@ public class GoogleSignInPlugin extends CordovaPlugin {
 
     private void signOut() {
         GoogleSignInOptions gso = getGoogleSignInOptions();
-
         GoogleSignInClient mGoogleSignInClient = GoogleSignIn.getClient(mContext, gso);
         mGoogleSignInClient.signOut().addOnCompleteListener(new OnCompleteListener<Void>() {
             @Override
@@ -270,8 +287,7 @@ public class GoogleSignInPlugin extends CordovaPlugin {
         mAuth.signInWithCredential(credentials).addOnCompleteListener(new OnCompleteListener<AuthResult>() {
             @Override
             public void onComplete(@NonNull Task<AuthResult> task) {
-
-                if(task.isSuccessful()) {
+                if (task.isSuccessful()) {
                     FirebaseUser user = mAuth.getCurrentUser();
                     user.getIdToken(false).addOnSuccessListener(new OnSuccessListener<GetTokenResult>() {
                         @Override
@@ -307,30 +323,18 @@ public class GoogleSignInPlugin extends CordovaPlugin {
     }
 
     private GoogleSignInOptions getGoogleSignInOptions() {
-        //Firas
+        String clientId = getClientId();
         GoogleSignInOptions.Builder gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN);
         for (String scope : this.mScopes.split(" ")) {
-            System.out.println("REQUST_SCOPE: " + scope);
-            gso.requestScopes(new Scope(scope));
+            if (!scope.trim().isEmpty()) {
+                System.out.println("REQUEST_SCOPE: " + scope);
+                gso.requestScopes(new Scope(scope));
+            }
         }
-        // gso.requestScopes(new Scope("https://www.googleapis.com/auth/calendar"), new Scope("https://www.googleapis.com/auth/drive"), new Scope("https://www.googleapis.com/auth/drive.appdata"), new Scope("https://www.googleapis.com/auth/drive.readonly"), new Scope("https://www.googleapis.com/auth/drive.file"), new Scope("https://www.googleapis.com/auth/drive.metadata"), new Scope("https://www.googleapis.com/auth/drive.metadata.readonly"));
-        gso.requestIdToken(this.cordova.getActivity().getResources().getString(getAppResource("default_client_id", "string")));
-        gso.requestServerAuthCode(this.cordova.getActivity().getResources().getString(getAppResource("default_client_id", "string")), true);
+        gso.requestIdToken(clientId);
+        gso.requestServerAuthCode(clientId, true);
         gso.requestEmail();
         return gso.build();
-    }
-    private GoogleSignInOptions getGoogleSignInOptions_FIXED() {
-        //Firas
-        GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestScopes(new Scope("https://www.googleapis.com/auth/calendar"), new Scope("https://www.googleapis.com/auth/drive"), new Scope("https://www.googleapis.com/auth/drive.appdata"), new Scope("https://www.googleapis.com/auth/drive.readonly"), new Scope("https://www.googleapis.com/auth/drive.file"), new Scope("https://www.googleapis.com/auth/drive.metadata"), new Scope("https://www.googleapis.com/auth/drive.metadata.readonly"))
-            .requestIdToken(this.cordova.getActivity().getResources().getString(getAppResource("default_client_id", "string")))
-            .requestEmail()
-            .build();
-        return gso;
-    }
-
-    private int getAppResource(String name, String type) {
-        return cordova.getActivity().getResources().getIdentifier(name, type, cordova.getActivity().getPackageName());
     }
 
     private void beginOneTapSigninCoolingPeriod() {
@@ -345,9 +349,8 @@ public class GoogleSignInPlugin extends CordovaPlugin {
         SharedPreferences sharedPreferences = getSharedPreferences();
         Date now = new Date();
         long coolingStartTime = sharedPreferences.getLong(Constants.PREF_COOLING_START_TIME, now.getTime());
-
-        int daysApart = (int)((now.getTime() - coolingStartTime) / (1000*60*60*24l));
-        if(daysApart >= 1) {
+        int daysApart = (int) ((now.getTime() - coolingStartTime) / (1000 * 60 * 60 * 24L));
+        if (daysApart >= 1) {
             SharedPreferences.Editor preferences = sharedPreferences.edit();
             preferences.putBoolean(Constants.PREF_SHOW_ONE_TAP_UI, true);
             preferences.putLong(Constants.PREF_COOLING_START_TIME, 0L);
@@ -389,7 +392,7 @@ public class GoogleSignInPlugin extends CordovaPlugin {
     }
 
     private SharedPreferences getSharedPreferences() {
-         return mContext.getSharedPreferences(Constants.PREF_FILENAME, Context.MODE_PRIVATE);
+        return mContext.getSharedPreferences(Constants.PREF_FILENAME, Context.MODE_PRIVATE);
     }
 
     private void getAuthToken(Activity activity, Account account, boolean retry, AccessTokenCallback callback) {
@@ -398,51 +401,35 @@ public class GoogleSignInPlugin extends CordovaPlugin {
             @Override
             protected Void doInBackground(Void... params) {
                 AccountManager manager = AccountManager.get(activity);
-                AccountManagerFuture<Bundle> future = manager.getAuthToken(account, "oauth2:profile email " + mScopes, null, activity, null, null);
+                AccountManagerFuture<Bundle> future = manager.getAuthToken(
+                    account, "oauth2:profile email " + mScopes, null, activity, null, null);
                 String authToken = "";
-
                 try {
                     Bundle bundle = future.getResult();
                     authToken = bundle.getString(AccountManager.KEY_AUTHTOKEN);
-
                     System.out.println("AUTH TOKEN: " + authToken);
-                    
-                    // return verifyToken(authToken);
                     JSONObject verifiedToken = verifyToken(authToken);
-                    if(callback != null) {
+                    if (callback != null) {
                         callback.onToken(verifiedToken.get("accessToken").toString());
                     }
                 } catch (IOException e) {
                     System.out.println("IOException: " + e.getMessage());
-
                     if (retry) {
                         manager.invalidateAuthToken("com.google", authToken);
                         getAuthToken(activity, account, false, callback);
                         return null;
-                    }
-                    else {
-                        if(callback != null) {
-                            callback.onTokenError(e.getMessage());
-                        }
+                    } else {
+                        if (callback != null) callback.onTokenError(e.getMessage());
                     }
                 } catch (AuthenticatorException e) {
                     System.out.println("AuthenticatorException: " + e.getMessage());
-
-                    if(callback != null) {
-                        callback.onTokenError(e.getMessage());
-                    }
+                    if (callback != null) callback.onTokenError(e.getMessage());
                 } catch (JSONException e) {
                     System.out.println("JSONException: " + e.getMessage());
-
-                    if(callback != null) {
-                        callback.onTokenError(e.getMessage());
-                    }
+                    if (callback != null) callback.onTokenError(e.getMessage());
                 } catch (Exception e) {
                     System.out.println("UnhandledException: " + e.getMessage());
-
-                    if(callback != null) {
-                        callback.onTokenError(e.getMessage());
-                    }
+                    if (callback != null) callback.onTokenError(e.getMessage());
                 }
                 return null;
             }
@@ -450,39 +437,25 @@ public class GoogleSignInPlugin extends CordovaPlugin {
     }
 
     private JSONObject verifyToken(String authToken) throws IOException, JSONException {
-        URL url = new URL(VERIFY_TOKEN_URL+authToken);
+        URL url = new URL(VERIFY_TOKEN_URL + authToken);
         HttpURLConnection urlConnection = (HttpURLConnection) url.openConnection();
         urlConnection.setInstanceFollowRedirects(true);
-        String stringResponse = fromStream(
-            new BufferedInputStream(urlConnection.getInputStream())
-        );
-        /* expecting:
-        {
-            "issued_to": "608941808256-43vtfndets79kf5hac8ieujto8837660.apps.googleusercontent.com",
-            "audience": "608941808256-43vtfndets79kf5hac8ieujto8837660.apps.googleusercontent.com",
-            "user_id": "107046534809469736555",
-            "scope": "https://www.googleapis.com/auth/userinfo.profile",
-            "expires_in": 3595,
-            "access_type": "offline"
-        }*/
+        String stringResponse = fromStream(new BufferedInputStream(urlConnection.getInputStream()));
         System.out.println("stringResponse: " + stringResponse);
-
-        JSONObject jsonResponse = new JSONObject(
-            stringResponse
-        );
+        JSONObject jsonResponse = new JSONObject(stringResponse);
         int expires_in = jsonResponse.getInt(FIELD_TOKEN_EXPIRES_IN);
         if (expires_in < KAssumeStaleTokenSec) {
             throw new IOException("Auth token soon expiring.");
         }
         jsonResponse.put(FIELD_ACCESS_TOKEN, authToken);
-        jsonResponse.put(FIELD_TOKEN_EXPIRES, expires_in + (System.currentTimeMillis()/1000));
+        jsonResponse.put(FIELD_TOKEN_EXPIRES, expires_in + (System.currentTimeMillis() / 1000));
         return jsonResponse;
     }
 
     public static String fromStream(InputStream is) throws IOException {
         BufferedReader reader = new BufferedReader(new InputStreamReader(is));
         StringBuilder sb = new StringBuilder();
-        String line = null;
+        String line;
         while ((line = reader.readLine()) != null) {
             sb.append(line).append("\n");
         }
@@ -491,7 +464,7 @@ public class GoogleSignInPlugin extends CordovaPlugin {
     }
 
     public interface AccessTokenCallback {
-        public void onToken(String token);
-        public void onTokenError(String error);
+        void onToken(String token);
+        void onTokenError(String error);
     }
 }
